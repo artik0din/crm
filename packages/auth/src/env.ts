@@ -1,4 +1,5 @@
 import "@crm/env/load";
+import { passwordSignInEnabled } from "./password";
 
 const DEFAULT_API_URL = "http://localhost:3001";
 const DEFAULT_APP_URL = "http://localhost:3000";
@@ -62,6 +63,7 @@ export const env = {
 	google: googleCredentials(),
 	microsoft: microsoftCredentials(),
 	slack: slackCredentials(),
+	passwordSignIn: passwordSignInEnabled(),
 	cookieDomain: optional("AUTH_COOKIE_DOMAIN"),
 	trustedOrigins: [...new Set([...appUrls, apiUrl])],
 	isProduction: process.env.NODE_ENV === "production",
@@ -69,6 +71,10 @@ export const env = {
 
 export function isGoogleConfigured(): boolean {
 	return env.google !== undefined;
+}
+
+export function isPasswordSignInEnabled(): boolean {
+	return env.passwordSignIn;
 }
 
 export function isMicrosoftConfigured(): boolean {

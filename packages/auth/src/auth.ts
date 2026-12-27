@@ -12,6 +12,16 @@ import { AUTH_COOKIE_PREFIX } from "./cookies";
 import { env } from "./env";
 import { ensureWorkspaceMembership } from "./organization";
 import {
+	CLIENT_IP_HEADER,
+	hashPassword,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+	PASSWORD_SIGN_IN_PATH,
+	SIGN_IN_MAX_ATTEMPTS,
+	SIGN_IN_WINDOW_SECONDS,
+	verifyPassword,
+} from "./password";
+import {
 	GOOGLE_PROVIDER_ID,
 	MICROSOFT_PROVIDER_ID,
 	MICROSOFT_SYNC_SCOPES,
@@ -78,7 +88,11 @@ export const auth = betterAuth({
 	}),
 
 	emailAndPassword: {
-		enabled: false,
+		enabled: env.passwordSignIn,
+		disableSignUp: true,
+		minPasswordLength: PASSWORD_MIN_LENGTH,
+		maxPasswordLength: PASSWORD_MAX_LENGTH,
+		password: { hash: hashPassword, verify: verifyPassword },
 	},
 
 	socialProviders,
@@ -102,12 +116,19 @@ export const auth = betterAuth({
 	rateLimit: {
 		enabled: true,
 		storage: "database",
+		customRules: {
+			[PASSWORD_SIGN_IN_PATH]: {
+				window: SIGN_IN_WINDOW_SECONDS,
+				max: SIGN_IN_MAX_ATTEMPTS,
+			},
+		},
 	},
 
 	advanced: {
 		cookiePrefix: AUTH_COOKIE_PREFIX,
 
 		useSecureCookies: env.isProduction,
+		ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
 		...(env.cookieDomain && {
 			crossSubDomainCookies: {
 				enabled: true,
