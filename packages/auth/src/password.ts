@@ -10,6 +10,12 @@ export const SIGN_IN_MAX_ATTEMPTS = 5;
 /** Length of the sign-in rate-limit window, in seconds. */
 export const SIGN_IN_WINDOW_SECONDS = 15 * 60;
 
+/**
+ * Header carrying the client IP for rate limiting. nginx sets it from the TCP
+ * peer address and the app proxy forwards it, while it strips x-forwarded-for.
+ */
+export const CLIENT_IP_HEADER = "x-real-ip";
+
 /** Path of the email + password sign-in endpoint in better-auth. */
 export const PASSWORD_SIGN_IN_PATH = "/sign-in/email";
 

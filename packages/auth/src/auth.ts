@@ -12,6 +12,7 @@ import { AUTH_COOKIE_PREFIX } from "./cookies";
 import { env } from "./env";
 import { ensureWorkspaceMembership } from "./organization";
 import {
+	CLIENT_IP_HEADER,
 	hashPassword,
 	PASSWORD_MAX_LENGTH,
 	PASSWORD_MIN_LENGTH,
@@ -127,6 +128,7 @@ export const auth = betterAuth({
 		cookiePrefix: AUTH_COOKIE_PREFIX,
 
 		useSecureCookies: env.isProduction,
+		ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
 		...(env.cookieDomain && {
 			crossSubDomainCookies: {
 				enabled: true,
