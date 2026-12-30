@@ -1,5 +1,6 @@
 import type { Db } from "../src/client";
 import { type FieldDefinitionWithOptions, writeValues } from "../src/fields";
+import type { Prisma } from "../src/generated/prisma/client";
 import { FieldEntity, FieldType } from "../src/generated/prisma/enums";
 import {
 	type ImportFieldValueMap,
@@ -421,7 +422,7 @@ export async function ensureImportFields(
 }
 
 export async function writeContactValues(
-	db: Db,
+	db: Prisma.TransactionClient,
 	definitions: FieldDefinitionWithOptions[],
 	contactId: string,
 	values: ImportFieldValueMap,
@@ -451,7 +452,7 @@ export async function writeCompanyValues(
 }
 
 async function writeImportValues(
-	db: Db,
+	db: Prisma.TransactionClient,
 	entity: FieldEntity,
 	recordId: string,
 	definitions: FieldDefinitionWithOptions[],
