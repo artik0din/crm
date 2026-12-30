@@ -5,7 +5,8 @@ export type IgnoredContactEmailRuleReason =
 	| "field_archived"
 	| "field_not_contact_select"
 	| "option_archived"
-	| "option_of_another_field";
+	| "option_of_another_field"
+	| "write_failed";
 
 export type AppliedContactEmailRule = {
 	ruleId: string;
@@ -73,15 +74,22 @@ export async function applyContactEmailRules(
 		}
 
 		const { fieldId, optionId } = rule;
-		if (
-			await fillContactSelect(tx, {
-				contactId: input.contactId,
-				fieldId,
-				optionId,
-			})
-		) {
-			result.applied.push({ ruleId: rule.id, fieldId, optionId });
+		await tx.$executeRaw`SAVEPOINT contact_email_rule`;
+		try {
+			if (
+				await fillContactSelect(tx, {
+					contactId: input.contactId,
+					fieldId,
+					optionId,
+				})
+			) {
+				result.applied.push({ ruleId: rule.id, fieldId, optionId });
+			}
+		} catch {
+			await tx.$executeRaw`ROLLBACK TO SAVEPOINT contact_email_rule`;
+			result.ignored.push({ ruleId: rule.id, reason: "write_failed" });
 		}
+		await tx.$executeRaw`RELEASE SAVEPOINT contact_email_rule`;
 	}
 
 	return result;

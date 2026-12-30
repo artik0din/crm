@@ -15,7 +15,7 @@ const HEADER = "ID,E-mail,email_norm,source_file,domaine,domaine_pro,score";
 
 let directory: string;
 let csvPath: string;
-let existingFieldIds: string[];
+const createdFieldIds: string[] = [];
 let segmentId: string;
 let imported: string;
 let ruled: string;
@@ -59,6 +59,7 @@ async function makeField(archivedOption: boolean) {
 		},
 		include: { options: true },
 	});
+	createdFieldIds.push(field.id);
 	const rule = await db.contactEmailFieldRule.create({
 		data: {
 			pattern: domain,
@@ -70,9 +71,6 @@ async function makeField(archivedOption: boolean) {
 }
 
 beforeAll(async () => {
-	const existing = await db.fieldDefinition.findMany({ select: { id: true } });
-	existingFieldIds = existing.map((field) => field.id);
-
 	directory = await mkdtemp(join(tmpdir(), "import-rules-"));
 	csvPath = join(directory, "leads.csv");
 	await writeFile(
@@ -84,7 +82,14 @@ beforeAll(async () => {
 		].join("\n"),
 	);
 
+	const existing = await db.fieldDefinition.findMany({ select: { id: true } });
+	const existingFieldIds = new Set(existing.map((field) => field.id));
 	const sets = await ensureImportFields(db, []);
+	createdFieldIds.push(
+		...[...sets.contact, ...sets.company]
+			.map((field) => field.id)
+			.filter((id) => !existingFieldIds.has(id)),
+	);
 	const segment = sets.contact.find((field) => field.key === "segment");
 	const own = segment?.options.find((option) => option.label === "acheteur");
 	const other = segment?.options.find((option) => option.label !== "acheteur");
@@ -108,7 +113,7 @@ afterAll(async () => {
 	await db.contactEmailFieldRule.deleteMany({ where: { pattern: domain } });
 	await db.contact.deleteMany({ where: { email: { endsWith: `@${domain}` } } });
 	await db.fieldDefinition.deleteMany({
-		where: { id: { notIn: existingFieldIds } },
+		where: { id: { in: createdFieldIds } },
 	});
 });
 

@@ -89,6 +89,20 @@ async function createPlain() {
 	return id;
 }
 
+async function lockWaiter() {
+	for (let attempt = 0; attempt < 100; attempt++) {
+		const [row] = await db.$queryRaw<Array<{ waiting: boolean }>>`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock'
+			) AS waiting
+		`;
+		if (row?.waiting) return;
+		await Bun.sleep(20);
+	}
+	throw new Error("No transaction waits for a lock.");
+}
+
 beforeAll(async () => {
 	await db.user.create({
 		data: { id: userId, name: "Test Rep", email: `${userId}@example.test` },
@@ -222,6 +236,55 @@ describe("updating a contact", () => {
 		await expect(contacts.update(id, { email: address })).rejects.toThrow(
 			`No contact with id ${id}.`,
 		);
+	});
+});
+
+describe("updating a contact while its field is written elsewhere", () => {
+	it("does not block a writer that fills the same field", async () => {
+		const id = await createPlain();
+		const fields = new FieldsService(db, agent);
+		const applyValues = spyOn(fields, "applyValues").mockImplementation(
+			async () => {
+				await db.fieldValue.create({
+					data: { fieldId, contactId: id, optionId: south },
+				});
+			},
+		);
+		const service = new ContactsService(
+			db,
+			directory,
+			agent,
+			new AgentQueueService(db),
+			stamp,
+			fields,
+		);
+
+		await service.update(id, { email: address, fields: {} });
+
+		expect(applyValues).toHaveBeenCalledTimes(1);
+		expect(await optionOf(id)).toBe(south);
+	});
+
+	it("queues a contact and field edit behind an email change instead of deadlocking", async () => {
+		const id = await createPlain();
+
+		let edit: ReturnType<typeof contacts.update> | undefined;
+		await db.$transaction(async (tx) => {
+			await tx.$queryRaw`
+				SELECT id FROM contact WHERE id = ${id} FOR NO KEY UPDATE
+			`;
+			edit = contacts.update(id, {
+				title: "Buyer",
+				fields: { [key]: south },
+			});
+			await lockWaiter();
+			await tx.fieldValue.create({
+				data: { fieldId, contactId: id, optionId: north },
+			});
+		});
+		await edit;
+
+		expect(await optionOf(id)).toBe(south);
 	});
 });
 

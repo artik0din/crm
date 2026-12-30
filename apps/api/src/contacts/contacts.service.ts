@@ -545,7 +545,9 @@ export class ContactsService {
 		try {
 			return await this.db.$transaction(async (tx) => {
 				const previousEmail =
-					input.email === undefined ? null : await this.lockEmail(tx, id);
+					input.email === undefined && !input.fields
+						? null
+						: await this.lockEmail(tx, id);
 
 				if (input.fields) {
 					await this.fields.applyValues(tx, "CONTACT", id, input.fields);
@@ -655,7 +657,7 @@ export class ContactsService {
 		id: string,
 	): Promise<string | null> {
 		const [row] = await tx.$queryRaw<Array<{ email: string | null }>>`
-			SELECT email FROM contact WHERE id = ${id} FOR UPDATE
+			SELECT email FROM contact WHERE id = ${id} FOR NO KEY UPDATE
 		`;
 		return row?.email ?? null;
 	}

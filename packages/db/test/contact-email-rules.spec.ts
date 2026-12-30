@@ -67,6 +67,20 @@ async function optionOf(contactId: string, fieldId: string) {
 	return row?.optionId ?? null;
 }
 
+async function lockWaiter() {
+	for (let attempt = 0; attempt < 100; attempt++) {
+		const [row] = await db.$queryRaw<Array<{ waiting: boolean }>>`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock'
+			) AS waiting
+		`;
+		if (row?.waiting) return;
+		await Bun.sleep(20);
+	}
+	throw new Error("No transaction waits for a lock.");
+}
+
 afterEach(async () => {
 	await db.contact.deleteMany({ where: { id: { in: contactIds.splice(0) } } });
 	await db.fieldDefinition.deleteMany({
@@ -274,22 +288,59 @@ describe("applyContactEmailRules", () => {
 		expect(await optionOf(contactId, field.id)).toBeNull();
 	});
 
-	it("leaves one value when two calls run together", async () => {
+	it("reports a failed write and leaves the transaction usable", async () => {
 		const field = await makeField();
-		await makeRule(domain, field.id, field.north);
-		await makeRule(address, field.id, field.south);
+		const { id: ruleId } = await makeRule(domain, field.id, field.north);
 		const contactId = await makeContact();
 
-		const results = await Promise.all([
-			apply({ contactId, email: address }),
-			apply({ contactId, email: `other@${domain}` }),
-		]);
+		const result = await db.$transaction(async (tx) => {
+			const outcome = await applyContactEmailRules(tx, {
+				contactId: `missing-${run}`,
+				email: address,
+			});
+			await tx.contact.update({
+				where: { id: contactId },
+				data: { title: "Buyer" },
+			});
+			return outcome;
+		});
 
-		const applied = results.flatMap((result) => result.applied);
-		expect(applied).toHaveLength(1);
-		const rows = await db.fieldValue.findMany({ where: { contactId } });
-		expect(rows.map((row) => row.optionId)).toEqual([
-			applied[0]?.optionId ?? null,
-		]);
+		expect(result).toEqual({
+			applied: [],
+			ignored: [{ ruleId, reason: "write_failed" }],
+		});
+		expect(
+			await db.contact.findUnique({
+				where: { id: contactId },
+				select: { title: true },
+			}),
+		).toEqual({ title: "Buyer" });
 	});
+
+	for (const emptyRow of [false, true]) {
+		it(`leaves one value when two calls overlap${emptyRow ? " on a row with no option" : ""}`, async () => {
+			const field = await makeField();
+			await makeRule(domain, field.id, field.north);
+			await makeRule(address, field.id, field.south);
+			const contactId = await makeContact();
+			if (emptyRow) {
+				await db.fieldValue.create({ data: { fieldId: field.id, contactId } });
+			}
+
+			let late: ReturnType<typeof apply> | undefined;
+			const first = await db.$transaction(async (tx) => {
+				const outcome = await applyContactEmailRules(tx, {
+					contactId,
+					email: address,
+				});
+				late = apply({ contactId, email: `other@${domain}` });
+				await lockWaiter();
+				return outcome;
+			});
+
+			expect(first.applied).toHaveLength(1);
+			expect(await late).toEqual({ applied: [], ignored: [] });
+			expect(await optionOf(contactId, field.id)).toBe(field.south);
+		});
+	}
 });

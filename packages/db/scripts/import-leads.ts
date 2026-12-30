@@ -3,6 +3,7 @@ import "@crm/env/load";
 import { type Db, db } from "../src/client";
 import { applyContactEmailRules } from "../src/contact-email-rules";
 import { FieldEntity, RecordSource } from "../src/generated/prisma/enums";
+import { IMPORT_LEADS } from "./import-leads-config";
 import {
 	type CsvColumnSet,
 	type LeadRow,
@@ -382,23 +383,26 @@ async function upsertContact(
 		return;
 	}
 
-	const { written, ignored } = await client.$transaction(async (tx) => {
-		const { id: contactId } = await tx.contact.create({
-			data: payload,
-			select: { id: true },
-		});
-		const written = await writeContactValues(
-			tx,
-			contactFields,
-			contactId,
-			values,
-		);
-		const { ignored } = await applyContactEmailRules(tx, {
-			contactId,
-			email: row.email,
-		});
-		return { written, ignored };
-	});
+	const { written, ignored } = await client.$transaction(
+		async (tx) => {
+			const { id: contactId } = await tx.contact.create({
+				data: payload,
+				select: { id: true },
+			});
+			const written = await writeContactValues(
+				tx,
+				contactFields,
+				contactId,
+				values,
+			);
+			const { ignored } = await applyContactEmailRules(tx, {
+				contactId,
+				email: row.email,
+			});
+			return { written, ignored };
+		},
+		{ timeout: IMPORT_LEADS.createContact.timeoutMs },
+	);
 	stats.contactsCreated++;
 	addFieldWriteStats(stats, written);
 
