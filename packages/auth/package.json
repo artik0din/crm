@@ -18,12 +18,12 @@
 		"clean": "rm -rf .turbo node_modules"
 	},
 	"dependencies": {
-		"@better-auth/api-key": "1.6.25",
-		"@better-auth/sso": "1.6.25",
+		"@better-auth/api-key": "1.7.32",
+		"@better-auth/sso": "1.7.32",
 		"@crm/db": "workspace:*",
 		"@crm/env": "workspace:*",
 		"@crm/validation": "workspace:*",
-		"better-auth": "^1.6.25",
+		"better-auth": "^1.7.32",
 		"zod": "^4.4.3"
 	},
 	"peerDependencies": {

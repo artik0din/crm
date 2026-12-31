@@ -1,29 +1,7 @@
 import { db } from "@crm/db";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
-import type { OauthAccess } from "@crm/validation";
 import { SLACK_PROVIDER_ID } from "./scopes";
 import { SLACK_CONNECTION } from "./slack-config";
-
-export async function rememberSlackInstall(grant: OauthAccess): Promise<void> {
-	const { team, authed_user: installer } = grant;
-	if (!team || !installer) return;
-
-	const install = {
-		teamId: team.id,
-		teamName: team.name ?? null,
-		userToken: installer.access_token ?? null,
-		userScopes: installer.scope ?? "",
-		createdAt: new Date(),
-	};
-
-	await db.slackInstallation.upsert({
-		where: { installerId: installer.id },
-		create: { installerId: installer.id, ...install },
-		update: install,
-	});
-
-	await forgetStaleInstalls();
-}
 
 export async function replaceSlackConnection(account: {
 	id: string;
@@ -62,15 +40,5 @@ export async function replaceSlackConnection(account: {
 			create: { teamId: install.teamId, ...grant },
 			update: grant,
 		});
-	});
-}
-
-async function forgetStaleInstalls(): Promise<void> {
-	await db.slackInstallation.deleteMany({
-		where: {
-			createdAt: {
-				lt: new Date(Date.now() - SLACK_CONNECTION.install.staleMs),
-			},
-		},
 	});
 }
