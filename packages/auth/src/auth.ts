@@ -1,11 +1,9 @@
 import { apiKey } from "@better-auth/api-key";
 import { sso } from "@better-auth/sso";
 import { db } from "@crm/db";
-import { schemas } from "@crm/validation";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
-import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { organization } from "better-auth/plugins/organization";
 import { API_KEY_EXPIRATION, API_KEY_HEADER, API_KEY_PREFIX } from "./api-keys";
 import { AUTH_COOKIE_PREFIX } from "./cookies";
@@ -19,9 +17,7 @@ import {
 	SYNC_SCOPES,
 } from "./scopes";
 import { notifySignedIn } from "./signed-in";
-import { slackConnectGuard } from "./slack-connect";
-import { rememberSlackInstall, replaceSlackConnection } from "./slack-grant";
-import { SLACK_REQUESTED_SCOPES, SLACK_USER_SCOPES } from "./slack-scopes";
+import { replaceSlackConnection } from "./slack-grant";
 import { queueSlackInventorySync } from "./slack-sync";
 import {
 	hasSignInAllowList,
@@ -30,11 +26,6 @@ import {
 } from "./workspace";
 
 const socialProviders: NonNullable<BetterAuthOptions["socialProviders"]> = {};
-const slackOAuth = env.slack;
-const slackRedirectUri = new URL(
-	"/api/auth/oauth2/callback/slack",
-	env.apiUrl,
-).toString();
 
 if (env.google) {
 	const google: NonNullable<typeof socialProviders.google> = {
@@ -117,99 +108,8 @@ export const auth = betterAuth({
 	},
 
 	trustedOrigins: [...env.trustedOrigins],
-	hooks: {
-		before: slackConnectGuard,
-	},
 
 	plugins: [
-		...(slackOAuth
-			? [
-					genericOAuth({
-						config: [
-							{
-								providerId: SLACK_PROVIDER_ID,
-								authorizationUrl: "https://slack.com/oauth/v2/authorize",
-								tokenUrl: "https://slack.com/api/oauth.v2.access",
-								clientId: slackOAuth.clientId,
-								clientSecret: slackOAuth.clientSecret,
-								disableSignUp: true,
-								redirectURI: slackRedirectUri,
-								scopes: [...SLACK_REQUESTED_SCOPES],
-								authorizationUrlParams: {
-									user_scope: SLACK_USER_SCOPES.join(","),
-								},
-								getToken: async ({ code }) => {
-									const response = await fetch(
-										"https://slack.com/api/oauth.v2.access",
-										{
-											method: "POST",
-											headers: {
-												"content-type": "application/x-www-form-urlencoded",
-											},
-											body: new URLSearchParams({
-												client_id: slackOAuth.clientId,
-												client_secret: slackOAuth.clientSecret,
-												code,
-												redirect_uri: slackRedirectUri,
-											}),
-										},
-									);
-									const grant = schemas.slack.oauthAccess.parse(
-										await response.json(),
-									);
-									if (!response.ok || !grant.ok || !grant.access_token) {
-										throw new APIError("BAD_REQUEST", {
-											message: `Slack authorization failed (${grant.error ?? "rejected"}).`,
-										});
-									}
-									await rememberSlackInstall(grant);
-
-									return {
-										accessToken: grant.access_token,
-										tokenType: grant.token_type,
-										scopes: (grant.scope ?? "")
-											.split(",")
-											.map((scope) => scope.trim())
-											.filter(Boolean),
-										raw: grant,
-									};
-								},
-								getUserInfo: async (tokens) => {
-									try {
-										const granted = schemas.slack.oauthAccess.parse(tokens.raw);
-										const userId = granted.authed_user?.id;
-										if (!tokens.accessToken || !userId) return null;
-										const userResponse = await fetch(
-											`https://slack.com/api/users.info?user=${encodeURIComponent(userId)}`,
-											{
-												headers: {
-													Authorization: `Bearer ${tokens.accessToken}`,
-												},
-											},
-										);
-										const profile = schemas.slack.userInfo.parse(
-											await userResponse.json(),
-										);
-										if (!userResponse.ok || !profile.ok) return null;
-										const details = profile.user.profile;
-										const email = details.email;
-										if (!email) return null;
-										return {
-											id: userId,
-											name: details.real_name ?? profile.user.name ?? email,
-											email,
-											emailVerified: true,
-											image: details.image_512,
-										};
-									} catch {
-										return null;
-									}
-								},
-							},
-						],
-					}),
-				]
-			: []),
 		organization({
 			allowUserToCreateOrganization: false,
 			disableOrganizationDeletion: true,
