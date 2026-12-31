@@ -1026,8 +1026,9 @@ model FieldDefinition {
 
   archivedAt DateTime?
 
-  options FieldOption[]
-  values  FieldValue[]
+  options           FieldOption[]
+  values            FieldValue[]
+  contactEmailRules ContactEmailFieldRule[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1044,8 +1045,9 @@ model FieldOption {
   label    String
   position Int
 
-  archivedAt DateTime?
-  values     FieldValue[]
+  archivedAt        DateTime?
+  values            FieldValue[]
+  contactEmailRules ContactEmailFieldRule[]
 
   @@index([fieldId, position])
   @@map("fieldOption")
@@ -1086,6 +1088,23 @@ model FieldValue {
   @@index([optionId])
   @@index([userId])
   @@map("fieldValue")
+}
+
+model ContactEmailFieldRule {
+  id       String          @id @default(cuid())
+  pattern  String
+  fieldId  String
+  field    FieldDefinition @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  optionId String
+  option   FieldOption     @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([fieldId, pattern])
+  @@index([pattern])
+  @@index([optionId])
+  @@map("contactEmailFieldRule")
 }
 
 model SavedView {

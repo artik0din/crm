@@ -23,6 +23,7 @@ import {
 	type StampTargets,
 } from "../crm/activity-stamp.service";
 import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
+import { applyEmailRules } from "../crm/contact-email-rules";
 import { blankToNull, normalizeEmail, toCents } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
@@ -350,6 +351,7 @@ export class ContactsService {
 					createdAt: true,
 				},
 			});
+			await applyEmailRules(tx, this.logger, { contactId: created.id, email });
 			await emit({
 				type: "contact.created",
 				record: { kind: "contact", id: created.id },
@@ -542,6 +544,11 @@ export class ContactsService {
 
 		try {
 			return await this.db.$transaction(async (tx) => {
+				const previousEmail =
+					input.email === undefined && !input.fields
+						? null
+						: await this.lockEmail(tx, id);
+
 				if (input.fields) {
 					await this.fields.applyValues(tx, "CONTACT", id, input.fields);
 				}
@@ -554,6 +561,12 @@ export class ContactsService {
 
 				if (email !== null) {
 					await this.allowAgain(tx, email);
+					await applyEmailRules(tx, this.logger, {
+						contactId: id,
+						email,
+						previousEmail,
+						skipFieldKeys: Object.keys(input.fields ?? {}),
+					});
 				}
 
 				return updated;
@@ -637,6 +650,16 @@ export class ContactsService {
 
 	async bulkPurge(ids: string[]): Promise<BulkResult> {
 		return runBulk(ids, (id) => this.purge(id));
+	}
+
+	private async lockEmail(
+		tx: Prisma.TransactionClient,
+		id: string,
+	): Promise<string | null> {
+		const [row] = await tx.$queryRaw<Array<{ email: string | null }>>`
+			SELECT email FROM contact WHERE id = ${id} FOR NO KEY UPDATE
+		`;
+		return row?.email ?? null;
 	}
 
 	private async allowAgain(

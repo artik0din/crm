@@ -9,6 +9,7 @@
 		"./attribution": "./src/attribution.ts",
 		"./blob": "./src/blob.ts",
 		"./client": "./src/client.ts",
+		"./contact-email-rules": "./src/contact-email-rules.ts",
 		"./currency": "./src/currency.ts",
 		"./crm-events": "./src/crm-events.ts",
 		"./deal-stage": "./src/deal-stage.ts",

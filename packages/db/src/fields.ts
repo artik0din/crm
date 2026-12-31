@@ -296,6 +296,25 @@ export async function writeValues(
 	}
 }
 
+export async function fillContactSelect(
+	tx: Pick<Prisma.TransactionClient, "fieldValue">,
+	value: { contactId: string; fieldId: string; optionId: string },
+): Promise<boolean> {
+	const { contactId, fieldId, optionId } = value;
+
+	const inserted = await tx.fieldValue.createMany({
+		data: [{ contactId, fieldId, optionId }],
+		skipDuplicates: true,
+	});
+	if (inserted.count > 0) return true;
+
+	const filled = await tx.fieldValue.updateMany({
+		where: { contactId, fieldId, optionId: null },
+		data: { optionId },
+	});
+	return filled.count > 0;
+}
+
 type PendingWrite = {
 	definition: FieldDefinitionWithOptions;
 	stored: unknown;

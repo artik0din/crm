@@ -4,6 +4,7 @@ import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { Injectable, Logger } from "@nestjs/common";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { CompanyDirectoryService } from "../companies/company-directory.service";
+import { applyEmailRules } from "../crm/contact-email-rules";
 import { EnrichmentLogService } from "../crm/enrichment-log.service";
 import { InjectDatabase } from "../database/database.constants";
 import {
@@ -246,6 +247,10 @@ export class MailboxMatchService {
 					companyId: true,
 					createdAt: true,
 				},
+			});
+			await applyEmailRules(tx, this.logger, {
+				contactId: contact.id,
+				email: contact.email,
 			});
 			await emit({
 				type: "contact.created",

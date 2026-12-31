@@ -11,6 +11,7 @@ import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { CompanyDirectoryService } from "../companies/company-directory.service";
 import { isMachineDomain } from "../companies/domain";
 import { ActivityStampService } from "../crm/activity-stamp.service";
+import { applyEmailRules } from "../crm/contact-email-rules";
 import { normalizeEmail } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import {
@@ -107,16 +108,23 @@ export class TrackingFilingService {
 
 		let contact: { id: string };
 		try {
-			contact = await this.db.contact.create({
-				data: {
-					firstName,
-					lastName,
+			contact = await this.db.$transaction(async (tx) => {
+				const created = await tx.contact.create({
+					data: {
+						firstName,
+						lastName,
+						email,
+						companyId,
+						source: RecordSource.TRACKING,
+						lastActivityAt: new Date(),
+					},
+					select: { id: true },
+				});
+				await applyEmailRules(tx, this.logger, {
+					contactId: created.id,
 					email,
-					companyId,
-					source: RecordSource.TRACKING,
-					lastActivityAt: new Date(),
-				},
-				select: { id: true },
+				});
+				return created;
 			});
 		} catch (error) {
 			await this.counters.release(window);

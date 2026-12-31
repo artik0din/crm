@@ -142,6 +142,39 @@ DATABASE_URL="…" bunx prisma migrate diff \
 strings, asserted by `packages/env/test/root.spec.ts`. **Generate your own secret**;
 never reuse one from an example, a tutorial, or another environment.
 
+## Contact email rules
+
+A rule sets one option of a contact select field from the contact's email address
+or its domain. The API applies rules when it creates a contact or changes its email.
+`import-leads.ts` applies them to the contacts it creates. An empty rule table has no
+effect.
+
+`packages/db/scripts/load-contact-email-rules.ts` loads the rules from a file:
+
+```sh
+bun packages/db/scripts/load-contact-email-rules.ts rules.csv --field region
+bun packages/db/scripts/load-contact-email-rules.ts rules.csv --field region --write
+```
+
+The first command is a dry run: it checks the file, prints counts and writes nothing.
+`--write` applies the file. The script uses `DATABASE_URL` and has no remote-database
+guard, like `import-leads.ts`. Check the target before `--write`.
+
+The file is UTF-8 with no header, one `pattern,option label` per line:
+
+```
+example.test,North
+dana@example.test,South
+```
+
+- **A pattern is a full address or an exact domain.** A domain does not match its
+  subdomains. Labels match active options, and case does not matter.
+- **One invalid line refuses the whole file.** The script prints the line numbers.
+- **A second run is safe.** Rules that are not in the file stay in the table.
+- **An address rule wins over a domain rule.** A rule never replaces a value, and a
+  value written in the same change always wins.
+- **There is no backfill.** The script does not touch existing contacts.
+
 ## Tests
 
 ```sh

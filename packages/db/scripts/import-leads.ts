@@ -1,7 +1,9 @@
 import "@crm/env/load";
 
 import { type Db, db } from "../src/client";
+import { applyContactEmailRules } from "../src/contact-email-rules";
 import { FieldEntity, RecordSource } from "../src/generated/prisma/enums";
+import { IMPORT_LEADS } from "./import-leads-config";
 import {
 	type CsvColumnSet,
 	type LeadRow,
@@ -320,6 +322,7 @@ async function upsertContact(
 	companyId: string | null,
 	contactFields: ImportFieldSets["contact"],
 	stats: ImportStats,
+	reportedRules: Set<string>,
 	dryRun: boolean,
 ): Promise<void> {
 	const incomingFirst =
@@ -364,25 +367,50 @@ async function upsertContact(
 		source,
 	};
 
-	const contact = existing
-		? await client.contact.update({
-				where: { id: existing.id },
-				data: payload,
-				select: { id: true },
-			})
-		: await client.contact.create({
+	const values = contactFieldValues(row, columns);
+
+	if (existing) {
+		await client.contact.update({
+			where: { id: existing.id },
+			data: payload,
+			select: { id: true },
+		});
+		stats.contactsUpdated++;
+		addFieldWriteStats(
+			stats,
+			await writeContactValues(client, contactFields, existing.id, values),
+		);
+		return;
+	}
+
+	const { written, ignored } = await client.$transaction(
+		async (tx) => {
+			const { id: contactId } = await tx.contact.create({
 				data: payload,
 				select: { id: true },
 			});
-
-	if (existing) stats.contactsUpdated++;
-	else stats.contactsCreated++;
-
-	const values = contactFieldValues(row, columns);
-	addFieldWriteStats(
-		stats,
-		await writeContactValues(client, contactFields, contact.id, values),
+			const written = await writeContactValues(
+				tx,
+				contactFields,
+				contactId,
+				values,
+			);
+			const { ignored } = await applyContactEmailRules(tx, {
+				contactId,
+				email: row.email,
+			});
+			return { written, ignored };
+		},
+		{ timeout: IMPORT_LEADS.createContact.timeoutMs },
 	);
+	stats.contactsCreated++;
+	addFieldWriteStats(stats, written);
+
+	for (const { ruleId, reason } of ignored) {
+		if (reportedRules.has(ruleId)) continue;
+		reportedRules.add(ruleId);
+		console.warn(`Contact email rule ${ruleId} ignored: ${reason}`);
+	}
 }
 
 export async function runImportLeads(
@@ -426,6 +454,7 @@ export async function runImportLeads(
 
 	const companyCache = new Map<string, string>();
 	const companyFieldState = new Map<string, ImportFieldValueMap>();
+	const reportedRules = new Set<string>();
 	let contactFields: ImportFieldSets["contact"] = [];
 	let companyFields: ImportFieldSets["company"] = [];
 
@@ -532,6 +561,7 @@ export async function runImportLeads(
 			companyId,
 			contactFields,
 			stats,
+			reportedRules,
 			options.dryRun,
 		);
 		processed++;
