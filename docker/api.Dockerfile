@@ -2,6 +2,7 @@ FROM oven/bun:1 AS pruner
 WORKDIR /app
 RUN bun add --global turbo@2.10.8
 COPY . .
+RUN chmod -R u=rwX,go=rX .
 RUN turbo prune api --docker
 
 FROM oven/bun:1 AS installer
