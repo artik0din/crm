@@ -46,6 +46,17 @@ const OPEN_ON_CONTACT = {
 	crash: null,
 } as const;
 
+const FLUSH_ATTEMPTS = 50;
+
+async function flushUntil(predicate: () => boolean) {
+	for (let attempt = 0; attempt < FLUSH_ATTEMPTS; attempt++) {
+		if (predicate()) return;
+		await act(async () => {
+			await Promise.resolve();
+		});
+	}
+}
+
 async function loadModules() {
 	const [client, adapter, table, contacts, records, sheet, trpc] =
 		await Promise.all([
@@ -234,11 +245,13 @@ describe("saved views and field filters next to the fields sheet", () => {
 
 		await page.change(({ sheet }) => sheet.open("contact"));
 
+		await flushUntil(() => page.sheet().dialogs === OPEN_ON_CONTACT.dialogs);
 		expect(page.sheet()).toEqual(OPEN_ON_CONTACT);
 		expect(page.fields()).toEqual({ x: ["a"] });
 
 		await page.change(({ sheet }) => sheet.close());
 
+		await flushUntil(() => page.sheet().dialogs === CLOSED.dialogs);
 		expect(page.sheet()).toEqual(CLOSED);
 		expect(page.fields()).toEqual({ x: ["a"] });
 	});
