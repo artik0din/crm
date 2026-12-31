@@ -60,7 +60,6 @@ export {
 	SLACK_SCOPE_GROUPS,
 	SLACK_SCOPES,
 	SLACK_USER_GRANT,
-	SLACK_USER_SCOPES,
 	type SlackScope,
 	type SlackScopeGroup,
 	type SlackScopeSummary,

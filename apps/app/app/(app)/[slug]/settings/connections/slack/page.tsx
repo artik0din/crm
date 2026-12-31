@@ -8,12 +8,7 @@ import {
 	type SlackScope,
 	slackScopeDrift,
 } from "@crm/auth";
-import {
-	Alert,
-	AlertAction,
-	AlertDescription,
-	AlertTitle,
-} from "@crm/ui/components/alert";
+import { Alert, AlertDescription, AlertTitle } from "@crm/ui/components/alert";
 import SlackLogo from "@crm/ui/components/brand-logos/slack";
 import { Button } from "@crm/ui/components/button";
 import { Icon } from "@crm/ui/components/icon";
@@ -23,12 +18,7 @@ import { NewAgentDialog } from "@/components/agent-builder/new-agent-dialog";
 import { requireSession } from "@/lib/session";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
 import { ConnectionPage, ConnectionPageLoading } from "../connection-page";
-import { type ConnectionQuery, connectErrorOf } from "../oauth-connection-page";
 import { SlackChannels } from "./slack-channels";
-import {
-	SlackConnectButton,
-	SlackReconnectButton,
-} from "./slack-connect-button";
 import { SlackDisconnectButton } from "./slack-disconnect-button";
 import { SlackScopeGroups } from "./slack-scope-groups";
 
@@ -52,7 +42,6 @@ const suggestions = [
 
 type SlackConnectionPageProps = {
 	params: Promise<{ slug: string }>;
-	searchParams: Promise<ConnectionQuery>;
 };
 
 export default function SlackConnectionPage(props: SlackConnectionPageProps) {
@@ -65,10 +54,9 @@ export default function SlackConnectionPage(props: SlackConnectionPageProps) {
 
 async function SlackConnectionPageContent({
 	params,
-	searchParams,
 }: SlackConnectionPageProps) {
 	await requireSession();
-	const [{ slug }, query] = await Promise.all([params, searchParams]);
+	const { slug } = await params;
 	const queryClient = getServerQueryClient();
 	const status = await queryClient.fetchQuery(
 		getServerTrpc().slack.status.queryOptions(),
@@ -102,17 +90,6 @@ async function SlackConnectionPageContent({
 				icon={Close}
 				tone="text-muted-foreground"
 			/>
-			<div className="flex items-center gap-4 border-y px-(--spacing-block-inline) py-5">
-				<SlackConnectButton
-					slug={slug}
-					configured={status.configured}
-					connectError={connectErrorOf(query, "slack")}
-				/>
-				<p className="text-muted-foreground text-xs">
-					You approve the workspace in Slack. You can disconnect it here at any
-					time.
-				</p>
-			</div>
 			<section className="flex flex-col gap-3 px-(--spacing-block-inline)">
 				<div>
 					<h2 className="font-medium text-sm">
@@ -201,7 +178,7 @@ function ConnectedSlack({
 						: "Here is what Slack gave us. Only an owner or an admin can disconnect it."}
 				</p>
 			</header>
-			<MissingGrant missing={missing} slug={slug} />
+			<MissingGrant missing={missing} />
 			<SlackScopeGroups
 				groups={groupScopes(status.scopes)}
 				title="What this workspace granted"
@@ -277,13 +254,7 @@ function ConnectedSlack({
 	);
 }
 
-function MissingGrant({
-	slug,
-	missing,
-}: {
-	slug: string;
-	missing: SlackScope[];
-}) {
+function MissingGrant({ missing }: { missing: SlackScope[] }) {
 	if (missing.length === 0) return null;
 
 	const privateChannels = missing.some((entry) =>
@@ -300,7 +271,6 @@ function MissingGrant({
 						: `Slack held back ${missing.length} permission${missing.length === 1 ? "" : "s"}`}
 				</AlertTitle>
 				<AlertDescription>
-					<span>Reconnect to ask again. You lose nothing.</span>
 					<ul className="mt-2 flex flex-col gap-1.5">
 						{missing.map((entry) => (
 							<li className="flex items-start gap-2" key={entry.scope}>
@@ -314,9 +284,6 @@ function MissingGrant({
 						))}
 					</ul>
 				</AlertDescription>
-				<AlertAction>
-					<SlackReconnectButton slug={slug} />
-				</AlertAction>
 			</Alert>
 		</div>
 	);
